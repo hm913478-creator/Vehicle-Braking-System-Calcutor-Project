@@ -1,1 +1,779 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vehicle Braking Calculator</title>
 
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f0f4f8;color:#172b40;font:15px system-ui,sans-serif}
+header{background:#17324d;color:white;padding:24px}
+header h1{max-width:720px;margin:auto;font-size:25px}
+main{max-width:760px;margin:auto;padding:20px}
+section{background:white;border:1px solid #dbe3ec;border-radius:12px;padding:20px;margin-bottom:16px}
+h2{font-size:18px;margin:0 0 18px}
+label{display:block;font-size:13px;font-weight:600}
+input,select{width:100%;padding:11px;margin:7px 0 12px;border:1px solid #b7c5d3;border-radius:6px;background:white;color:inherit;font:inherit}
+.inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px}
+.scenarios{display:block}
+.metric{padding:12px 0;border-bottom:1px solid #e1e8ee;display:flex;justify-content:space-between;gap:12px;align-items:center}
+.metric strong{text-align:right;white-space:nowrap;font-size:19px}
+.highlight{color:#087c70}
+.status{font-size:13px;color:#a43c22;margin-top:12px}
+.note{font-size:12px;color:#56687a;line-height:1.5;margin:0}
+#error{color:#a43c22}
+
+@media(max-width:850px){
+.scenarios{grid-template-columns:1fr}
+}
+
+.graph-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+.graph-card{border:1px solid #dbe3ec;border-radius:9px;padding:12px;min-width:0}
+.graph-card h3{margin:0 0 8px;font-size:15px}
+.graph-card svg{display:block;width:100%;height:auto;overflow:visible}
+.graph-legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin:0 0 12px;font-size:12px}
+.graph-legend span{display:flex;align-items:center;gap:6px}
+.graph-legend i{display:inline-block;width:19px;height:3px;border-radius:2px;background:var(--line)}
+.graph-note{margin-top:12px}
+.graph-empty{color:#56687a;font-size:13px;padding:22px 0;text-align:center}
+
+@media(max-width:480px){
+.graph-card{padding:6px}
+#graphs{padding:12px}
+}
+
+.force-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px;margin:12px 0 16px}
+.force-grid .metric{display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding:0;border:0}
+.force-grid .metric span{font-size:13px;color:#56687a}
+.force-grid .metric strong{font-size:clamp(17px,4.5vw,25px);text-align:left;white-space:normal;overflow-wrap:anywhere}
+.mechanical{color:#426a9b}
+.split-bar{display:flex;height:34px;border-radius:8px;overflow:hidden;background:#dbe3ec}
+.split-segment{display:flex;align-items:center;justify-content:center;overflow:hidden;white-space:nowrap;color:white;font-weight:700;font-size:13px}
+.split-regen{background:#087c70}
+.split-mech{background:#426a9b}
+.split-legend{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px 12px;font-size:12px;margin:7px 0 14px;font-weight:600}
+.road-card{margin-top:18px}
+.road-card h3{margin-bottom:4px}
+.road-card .note{margin:6px 0}
+.road-card svg{display:block;width:100%;height:auto;overflow:visible}
+.road-selected{color:#087c70;font-weight:600}
+.road-card .road-selected{margin-top:6px;font-size:12px}
+
+@media(max-width:480px){
+main{padding:12px}
+section{padding:14px}
+.force-grid{gap:12px}
+.road-card{padding:6px}
+}
+</style>
+</head>
+
+<body>
+
+<header>
+<h1>Vehicle Braking Calculator</h1>
+</header>
+
+<main>
+
+<section>
+<h2>1. Vehicle inputs</h2>
+
+<div class="inputs">
+
+<label>Vehicle type
+<select id="type">
+<option>Two-wheeler</option>
+<option>Three-wheeler</option>
+<option selected>Car</option>
+<option>Light commercial vehicle</option>
+<option>Truck / bus</option>
+</select>
+</label>
+
+<label>Vehicle weight (kg)
+<input id="mass" type="number" min="1" step="any" value="1200" required>
+</label>
+
+<label>Payload (kg)
+<input id="payload" type="number" min="0" step="any" value="300" required>
+</label>
+
+<label>Speed (km/h)
+<input id="speed" type="number" min="0.01" step="any" value="72" required>
+</label>
+
+<label>Motor power (kW)
+<input id="power" type="number" min="0" step="any" value="60" required>
+</label>
+
+</div>
+
+<div class="metric highlight">
+<span>Regenerative braking force</span>
+<strong id="regen">—</strong>
+</div>
+
+<div id="error" role="alert"></div>
+
+</section>
+
+<div class="scenarios">
+
+<section>
+
+<h2>2. Time-based braking</h2>
+
+<label>Stopping time (seconds)
+<input id="time" type="number" min="0.01" step="any" value="3" required>
+</label>
+
+<div id="out1"></div>
+
+</section>
+
+<section>
+
+<h2>3. Distance-based braking</h2>
+
+<label>Stopping distance (metres)
+<input id="distance" type="number" min="0.01" step="any" value="35" required>
+</label>
+
+<div id="out2"></div>
+
+</section>
+
+<section>
+
+<h2>4. Safe braking by road type</h2>
+
+<label>Select road type
+
+<select id="road">
+<option value="0.8">Dry asphalt</option>
+<option value="0.9">Dry concrete</option>
+<option value="0.45">Wet asphalt</option>
+<option value="0.35">Loose gravel</option>
+<option value="0.2">Packed snow</option>
+<option value="0.1">Ice</option>
+</select>
+
+</label>
+
+<div id="out3"></div>
+
+<div class="graph-card road-card">
+
+<h3>Stopping Distance by Road Type</h3>
+
+<p class="note" id="roadChartNote"></p>
+
+<div id="roadGraph"></div>
+
+<p class="road-selected" id="roadSelected"></p>
+
+<p class="note">
+Uses 80% of estimated available tyre grip.
+Excludes driver reaction distance.
+</p>
+
+</div>
+</section>
+</div>
+
+<section id="graphs">
+
+<h2>5. Braking performance graphs</h2>
+
+<div class="graph-legend">
+
+<span>
+<i style="--line:#2563eb"></i>Time-based
+</span>
+
+<span>
+<i style="--line:#c2410c"></i>Distance-based
+</span>
+
+<span>
+<i style="--line:#087c70"></i>Road-based
+</span>
+
+</div>
+
+<div class="graph-grid">
+
+<div class="graph-card">
+<h3>Speed vs Time</h3>
+<div id="speedGraph"></div>
+</div>
+
+<div class="graph-card">
+<h3>Distance vs Time</h3>
+<div id="distanceGraph"></div>
+</div>
+
+</div>
+
+<p class="note graph-note">
+Constant-deceleration model from brake application to stop.
+Dashed curves indicate requested braking force above estimated
+road grip (theoretical only). Each curve ends when the vehicle
+stops; overlapping curves may coincide.
+</p>
+
+</section>
+
+<p class="note">
+Educational estimates: regenerative power assumed to be 50%
+of motor rating, limited by illustrative vehicle-type force caps.
+Force split is at initial speed; mechanical brakes must cover
+any reduction in regen as speed falls. Road calculation uses
+80% of estimated tyre grip, level road and ideal brake distribution;
+excludes reaction distance and does not guarantee skid-free braking.
+</p>
+
+</main>
+
+<script>
+
+const $=id=>document.getElementById(id),
+n=id=>$(id).valueAsNumber,
+fmt=(v,u)=>v.toLocaleString('en-IN',{
+maximumFractionDigits:2
+})+' '+u;
+
+
+// Vehicle selection
+
+const presets={
+'Two-wheeler':[130,100,60,3,300],
+'Three-wheeler':[350,250,45,5,600],
+'Car':[1200,300,72,60,3000],
+'Light commercial vehicle':[2200,1000,70,90,5000],
+'Truck / bus':[9000,6000,60,200,12000]
+};
+
+$('type').addEventListener('change',()=>{
+presets[$('type').value].slice(0,4).forEach(
+(v,i)=>$(['mass','payload','speed','power'][i]).value=v
+);
+update();
+});
+
+
+const row=(label,v,u,cls='')=>
+`<div class="metric ${cls}">
+<span>${label}</span>
+<strong>${fmt(v,u)}</strong>
+</div>`;
+
+
+// Main braking calculation
+
+function update(){
+
+const valid=id=>$(id).validity.valid
+&&Number.isFinite(n(id));
+
+if(!['mass','payload','speed','power'].every(valid)){
+
+$('error').textContent='Enter valid vehicle inputs.';
+$('regen').textContent='—';
+
+['out1','out2','out3'].forEach(
+id=>$(id).textContent='—'
+);
+
+return;
+}
+
+$('error').textContent='';
+
+
+// Total mass, velocity and friction
+
+const m=n('mass')+n('payload'),
+v=n('speed')/3.6,
+mu=Number($('road').value),
+grip=mu*m*9.81,
+
+regen=v<=5/3.6?0:
+Math.min(
+n('power')*500/v,
+presets[$('type').value][4]
+);
+
+$('regen').textContent=fmt(regen,'N');
+
+
+// Regenerative and mechanical braking
+
+function forces(F,extra){
+
+const R=Math.min(regen,F,grip),
+M=F-R,
+rp=100*R/F,
+mp=100-rp;
+
+const percent=x=>Number(x.toFixed(1))+'%';
+
+return '<div class="force-grid">'+
+row('Total braking force',F,'N')+
+extra+
+row('Regenerative braking force',R,'N','highlight')+
+row('Mechanical braking force',M,'N','mechanical')+
+'</div>'+
+
+`<div class="split-bar" role="img"
+aria-label="Regenerative braking ${percent(rp)},
+mechanical braking ${percent(mp)}">
+
+<div class="split-segment split-regen"
+style="width:${rp}%">
+${rp>=13?percent(rp):''}
+</div>
+
+<div class="split-segment split-mech"
+style="width:${mp}%">
+${mp>=13?percent(mp):''}
+</div>
+
+</div>
+
+<div class="split-legend">
+
+<span class="highlight">
+Regenerative: ${percent(rp)}
+</span>
+
+<span class="mechanical">
+Mechanical: ${percent(mp)}
+</span>
+
+</div>`;
+}
+
+
+// Skid risk warning
+
+function warning(F){
+
+return F>grip?
+
+'<p class="status">Skid risk on selected road: required force exceeds estimated grip. Requested results are theoretical.</p>':'';
+
+}
+
+
+// Three braking methods
+
+const F1=m*v/n('time'),
+F2=m*v*v/(2*n('distance')),
+F3=.8*grip;
+
+
+// Time-based braking
+
+$('out1').innerHTML=
+valid('time')&&Number.isFinite(F1)&&F1>0?
+
+forces(
+F1,
+row('Stopping distance',v*n('time')/2,'m')
+)+warning(F1):
+
+'Enter a valid stopping time.';
+
+
+// Distance-based braking
+
+$('out2').innerHTML=
+valid('distance')&&Number.isFinite(F2)&&F2>0?
+
+forces(
+F2,
+row('Stopping time',2*n('distance')/v,'s')
+)+warning(F2):
+
+'Enter a valid stopping distance.';
+
+
+// Road-based braking
+
+$('out3').innerHTML=
+
+forces(
+F3,
+row('Estimated braking distance',m*v*v/(2*F3),'m')
+)+
+
+row('Stopping time',m*v/F3,'s')+
+
+row('Peak braking power required',F3*v/1000,'kW');
+
+}
+
+
+document.querySelectorAll('input,select').forEach(
+el=>el.addEventListener('input',update)
+);
+
+update();
+
+
+// Braking performance graphs
+
+function updateGraphs(){
+
+const valid=id=>$(id).validity.valid
+&&Number.isFinite(n(id));
+
+const empty=()=>['speedGraph','distanceGraph'].forEach(
+id=>$(id).innerHTML=
+'<p class="graph-empty">Enter valid vehicle inputs to display the graph.</p>'
+);
+
+if(!['mass','payload','speed','power'].every(valid)){
+empty();
+return;
+}
+
+const m=n('mass')+n('payload'),
+v=n('speed')/3.6,
+grip=Number($('road').value)*m*9.81;
+
+if(![m,v,grip].every(x=>Number.isFinite(x)&&x>0)){
+empty();
+return;
+}
+
+const cases=[
+
+{
+name:'Time-based',
+color:'#2563eb',
+force:valid('time')?m*v/n('time'):NaN
+},
+
+{
+name:'Distance-based',
+color:'#c2410c',
+force:valid('distance')?m*v*v/(2*n('distance')):NaN
+},
+
+{
+name:'Road-based',
+color:'#087c70',
+force:.8*grip
+}
+
+].filter(c=>Number.isFinite(c.force)&&c.force>0)
+
+.map(c=>({
+...c,
+t:m*v/c.force,
+s:v*(m*v/c.force)/2
+}))
+
+.filter(c=>[c.t,c.s].every(
+x=>Number.isFinite(x)&&x>0
+));
+
+if(!cases.length){
+empty();
+return;
+}
+
+const maxT=Math.max(...cases.map(c=>c.t)),
+maxS=Math.max(...cases.map(c=>c.s));
+
+const tick=x=>x===0?'0':
+(Math.abs(x)>=10000||Math.abs(x)<.01)?
+x.toExponential(1):
+Number(x.toPrecision(3)).toString();
+
+function draw(id,isSpeed){
+
+const W=560,H=278,L=66,R=18,T=14,B=51,
+pw=W-L-R,ph=H-T-B;
+
+const maxY=isSpeed?n('speed'):maxS;
+
+const X=t=>L+pw*t/maxT,
+Y=y=>T+ph*(1-y/maxY);
+
+const a=[];
+
+a.push(
+`<svg viewBox="0 0 ${W} ${H}"
+role="img"
+aria-label="${isSpeed?
+'Speed in kilometres per hour':
+'Distance in metres'} versus braking time in seconds for three braking scenarios"
+xmlns="http://www.w3.org/2000/svg">`
+);
+
+for(let i=0;i<=5;i++){
+
+const q=i/5,
+x=L+pw*q,
+y=T+ph*(1-q);
+
+a.push(
+`<path d="M${L} ${y}H${W-R} M${x} ${T}V${H-B}"
+stroke="#e1e8ee" fill="none"/>`
+);
+
+a.push(
+`<text x="${L-8}" y="${y+4}"
+text-anchor="end" font-size="11"
+fill="#53677a">${tick(maxY*q)}</text>
+
+<text x="${x}" y="${H-B+19}"
+text-anchor="middle" font-size="11"
+fill="#53677a">${tick(maxT*q)}</text>`
+);
+
+}
+
+a.push(
+`<path d="M${L} ${T}V${H-B}H${W-R}"
+fill="none" stroke="#8798a9" stroke-width="1.2"/>
+
+<text x="${L+pw/2}" y="${H-8}"
+text-anchor="middle" font-size="12"
+fill="#172b40">Time (s)</text>
+
+<text x="15" y="${T+ph/2}"
+transform="rotate(-90 15 ${T+ph/2})"
+text-anchor="middle" font-size="12"
+fill="#172b40">${isSpeed?'Speed (km/h)':'Distance (m)'}</text>`
+);
+
+for(const c of cases){
+
+const path=Array.from({length:81},(_,i)=>{
+
+const q=i/80;
+
+return (i?'L':'M')+
+X(c.t*q).toFixed(3)+' '+
+Y(isSpeed?maxY*(1-q):c.s*(2*q-q*q)).toFixed(3);
+
+}).join(' ');
+
+a.push(
+`<path d="${path}" fill="none"
+stroke="${c.color}" stroke-width="2.8"
+stroke-linecap="round"
+${c.force>grip?'stroke-dasharray="7 5"':''}>
+
+<title>${c.name}: ${fmt(c.t,'s')}, ${fmt(c.s,'m')}</title>
+
+</path>
+
+<circle cx="${X(c.t)}"
+cy="${Y(isSpeed?0:c.s)}"
+r="3.5" fill="${c.color}">
+
+<title>${c.name} stop: ${fmt(c.t,'s')}, ${fmt(c.s,'m')}</title>
+
+</circle>`
+);
+
+}
+
+a.push('</svg>');
+
+$(id).innerHTML=a.join('');
+
+}
+
+draw('speedGraph',true);
+draw('distanceGraph',false);
+
+}
+
+
+document.querySelectorAll('input,select').forEach(
+el=>el.addEventListener('input',updateGraphs)
+);
+
+$('type').addEventListener('change',updateGraphs);
+$('road').addEventListener('change',updateGraphs);
+
+updateGraphs();
+
+
+// Road surface comparison graph
+
+function updateRoadChart(){
+
+const valid=id=>$(id).validity.valid
+&&Number.isFinite(n(id));
+
+if(!['mass','payload','speed','power'].every(valid)){
+
+$('roadGraph').innerHTML=
+'<p class="graph-empty">Enter valid vehicle inputs to display the graph.</p>';
+
+$('roadChartNote').textContent='';
+$('roadSelected').textContent='';
+
+return;
+}
+
+const v=n('speed')/3.6,
+selected=Number($('road').value);
+
+const roads=[
+
+['Dry','concrete',.9],
+['Dry','asphalt',.8],
+['Wet','asphalt',.45],
+['Loose','gravel',.35],
+['Packed','snow',.2],
+['Ice','',.1]
+
+].map(([a,b,mu])=>({
+a,b,mu,d:v*v/(2*.8*mu*9.81)
+}));
+
+const max=Math.max(...roads.map(r=>r.d));
+
+if(!Number.isFinite(max)||max<=0){
+
+$('roadGraph').textContent='Enter a valid speed.';
+$('roadChartNote').textContent='';
+$('roadSelected').textContent='';
+
+return;
+}
+
+const raw=max/4,
+base=10**Math.floor(Math.log10(raw)),
+step=[1,2,2.5,5,10].map(k=>k*base)
+.find(x=>x>=raw)||10*base;
+
+const top=4*step,
+W=600,H=350,L=61,R=10,T=30,B=65,
+pw=W-L-R,
+ph=H-T-B,
+slot=pw/roads.length,
+bw=slot*.71;
+
+const tick=x=>x===0?'0':
+(x>=10000||x<.01)?
+x.toExponential(1):
+Number(x.toPrecision(4)).toString();
+
+const Y=d=>T+ph*(1-d/top);
+
+const a=[
+
+`<svg viewBox="0 0 ${W} ${H}"
+role="img"
+aria-label="Road surface comparison: ${roads.map(
+r=>r.a+' '+r.b+' '+fmt(r.d,'m')
+).join('; ')}"
+xmlns="http://www.w3.org/2000/svg">`
+
+];
+
+for(let i=0;i<=4;i++){
+
+const y=Y(i*step);
+
+a.push(
+
+`<path d="M${L} ${y}H${W-R}"
+stroke="#dbe3ec" stroke-dasharray="4 4"/>
+
+<text x="${L-8}" y="${y+5}"
+text-anchor="end" font-size="13"
+fill="#56687a">${tick(i*step)} m</text>`
+
+);
+
+}
+
+roads.forEach((r,i)=>{
+
+const cx=L+slot*(i+.5),
+y=Y(r.d),
+h=T+ph-y,
+on=r.mu===selected;
+
+a.push(
+
+`<rect x="${cx-bw/2}" y="${y}"
+width="${bw}" height="${h}"
+rx="${Math.min(7,h/2)}"
+fill="${on?'#087c70':'#2563a6'}">
+
+<title>${r.a} ${r.b}: ${fmt(r.d,'m')}</title>
+
+</rect>
+
+<text x="${cx}" y="${y-8}"
+text-anchor="middle" font-size="13"
+font-weight="700"
+fill="${on?'#087c70':'#17324d'}">
+${tick(r.d)}
+</text>
+
+<text x="${cx}" y="${H-B+20}"
+text-anchor="middle" font-size="13"
+fill="#172b40">
+
+<tspan x="${cx}">${r.a}</tspan>
+<tspan x="${cx}" dy="16">${r.b}</tspan>
+
+</text>`
+
+);
+
+});
+
+a.push(
+
+`<text x="${L+pw/2}" y="${H-5}"
+text-anchor="middle" font-size="13"
+fill="#56687a">Road surface</text></svg>`
+
+);
+
+$('roadGraph').innerHTML=a.join('');
+
+$('roadChartNote').textContent=
+'Estimated stopping distance (m) at '+
+fmt(n('speed'),'km/h')+'.';
+
+const r=roads.find(r=>r.mu===selected);
+
+$('roadSelected').textContent=r?
+
+'Selected road (green): '+
+(r.a+' '+r.b).trim()+' — '+fmt(r.d,'m'):'';
+
+}
+
+document.querySelectorAll('input,select').forEach(
+el=>el.addEventListener('input',updateRoadChart)
+);
+
+$('type').addEventListener('change',updateRoadChart);
+
+$('road').addEventListener('change',()=>{
+update();
+updateRoadChart();
+});
+
+updateRoadChart();
+
+</script>
+</body>
+</html>
